@@ -1,0 +1,11 @@
+// Cloudflare Workers static site: serves the architecture walkthrough in site/.
+// Only the static page deploys here. The FastAPI backend and the Next.js console
+// need a Python runtime and a long-running server, so they deploy elsewhere
+// (see the Dockerfile and docker-compose.yml).
+{
+  "name": "switchboard",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./site"
+  }
+}

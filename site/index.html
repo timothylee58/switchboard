@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supervisor-Delegation, Traced — Switchboard</title>
+<meta name="description" content="One conversation traced hop by hop through Switchboard's LangGraph supervisor: routing, mid-task delegation, the HITL gate and the audit trail.">
+</head>
+<body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --bg:#f6f4ee;
+    --surface:#ffffff;
+    --surface-2:#efeade;
+    --border:#ddd5c2;
+    --text:#201d16;
+    --text-dim:#6c6455;
+    --accent:#b85a17;
+    --accent-soft:#f1dcbb;
+    --good:#2c7a5c;
+    --good-soft:#d9ece3;
+    --danger:#b2402f;
+    --danger-soft:#f4dcd6;
+    --code-bg:#1e1c17;
+    --code-text:#eee6d6;
+    --code-dim:#a9a08c;
+    --code-key:#e2a35a;
+    --code-str:#8fbf9c;
+    --font-display:'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+    --font-body:'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#17140f;
+      --surface:#211d16;
+      --surface-2:#29241b;
+      --border:#3b3323;
+      --text:#f1ebdd;
+      --text-dim:#a89b81;
+      --accent:#e2903f;
+      --accent-soft:#4a3720;
+      --good:#57c398;
+      --good-soft:#213b30;
+      --danger:#e2685a;
+      --danger-soft:#432521;
+      --code-bg:#100e0a;
+      --code-text:#f1ebdd;
+      --code-dim:#8d846f;
+      --code-key:#e2a35a;
+      --code-str:#8fbf9c;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#17140f;
+    --surface:#211d16;
+    --surface-2:#29241b;
+    --border:#3b3323;
+    --text:#f1ebdd;
+    --text-dim:#a89b81;
+    --accent:#e2903f;
+    --accent-soft:#4a3720;
+    --good:#57c398;
+    --good-soft:#213b30;
+    --danger:#e2685a;
+    --danger-soft:#432521;
+    --code-bg:#100e0a;
+    --code-text:#f1ebdd;
+    --code-dim:#8d846f;
+    --code-key:#e2a35a;
+    --code-str:#8fbf9c;
+  }
+
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--font-body);
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent);}
+  ::selection{background:var(--accent-soft);}
+  :focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+
+  .wrap{max-width:1100px; margin:0 auto; padding:0 clamp(1.2rem,4vw,2.5rem);}
+
+  /* ---------- Header ---------- */
+  header.hero{
+    padding:clamp(3rem,8vw,5rem) 0 clamp(2rem,5vw,3rem);
+    border-bottom:1px solid var(--border);
+  }
+  .eyebrow{
+    font-family:var(--font-display);
+    font-size:.72rem;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--accent);
+    display:flex;
+    align-items:center;
+    gap:.6em;
+    margin-bottom:1.1rem;
+  }
+  .eyebrow::before{
+    content:"";
+    width:.55em; height:.55em;
+    background:var(--accent);
+    border-radius:1px;
+    display:inline-block;
+  }
+  h1{
+    font-family:var(--font-display);
+    font-weight:700;
+    font-size:clamp(2rem,5vw,3.2rem);
+    letter-spacing:-0.01em;
+    margin:0 0 .7rem;
+    text-wrap:balance;
+  }
+  .lede{
+    max-width:62ch;
+    font-size:1.1rem;
+    color:var(--text-dim);
+    margin:0;
+  }
+  .lede code{color:var(--text);}
+
+  code, .mono{font-family:var(--font-display);}
+  code{
+    background:var(--surface-2);
+    border:1px solid var(--border);
+    padding:.05em .4em;
+    border-radius:3px;
+    font-size:.88em;
+  }
+
+  section{padding:clamp(2.5rem,6vw,4rem) 0;}
+  section + section{border-top:1px solid var(--border);}
+
+  h2{
+    font-family:var(--font-display);
+    font-size:1.5rem;
+    margin:0 0 .3rem;
+    letter-spacing:-0.01em;
+  }
+  .section-kicker{
+    font-family:var(--font-display);
+    font-size:.72rem;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+    margin:0 0 .5rem;
+  }
+  .section-intro{
+    max-width:68ch;
+    color:var(--text-dim);
+    margin:0 0 2rem;
+  }
+
+  /* ---------- Architecture diagram ---------- */
+  figure{margin:0;}
+  figcaption{
+    margin-top:.9rem;
+    font-size:.9rem;
+    color:var(--text-dim);
+    max-width:68ch;
+  }
+  .diagram-card{
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:clamp(1rem,3vw,1.8rem);
+    overflow-x:auto;
+  }
+  svg{display:block; max-width:100%; height:auto;}
+  svg text{font-family:var(--font-display); fill:currentColor;}
+
+  /* ---------- Trace layout ---------- */
+  .trace{
+    display:grid;
+    grid-template-columns:150px 1fr;
+    gap:clamp(1rem,3vw,2.5rem);
+    align-items:start;
+  }
+  .rail{
+    position:sticky;
+    top:1.5rem;
+    display:flex;
+    flex-direction:column;
+    gap:.15rem;
+  }
+  .rail-item{
+    display:flex;
+    align-items:baseline;
+    gap:.6rem;
+    padding:.5rem .4rem;
+    border-radius:6px;
+    font-family:var(--font-display);
+    font-size:.78rem;
+    color:var(--text-dim);
+    text-decoration:none;
+    transition:background .15s, color .15s;
+  }
+  .rail-item .n{
+    font-weight:700;
+    color:var(--border);
+    min-width:1.4em;
+  }
+  .rail-item.active{background:var(--surface-2); color:var(--text);}
+  .rail-item.active .n{color:var(--accent);}
+  .rail-item:hover{color:var(--text);}
+
+  .steps{display:flex; flex-direction:column; gap:2.5rem;}
+  .step{
+    scroll-margin-top:1.5rem;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:clamp(1.1rem,3vw,1.8rem);
+  }
+  .step-head{
+    display:flex;
+    align-items:center;
+    gap:.9rem;
+    margin-bottom:.6rem;
+  }
+  .step-num{
+    font-family:var(--font-display);
+    font-weight:700;
+    font-size:.85rem;
+    color:var(--accent);
+    background:var(--accent-soft);
+    border-radius:6px;
+    padding:.15rem .55rem;
+  }
+  .step-title{
+    font-family:var(--font-display);
+    font-weight:600;
+    font-size:1.05rem;
+    margin:0;
+  }
+  .badge{
+    font-family:var(--font-display);
+    font-size:.68rem;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    padding:.15rem .5rem;
+    border-radius:99px;
+    border:1px solid currentColor;
+  }
+  .badge.risk-low{color:var(--good); background:var(--good-soft); border-color:transparent;}
+  .badge.risk-high{color:var(--danger); background:var(--danger-soft); border-color:transparent;}
+  .badge.turn{color:var(--text-dim); background:var(--surface-2); border-color:transparent; margin-left:auto;}
+
+  .step p{color:var(--text-dim); margin:.4rem 0 1rem;}
+  .step p strong{color:var(--text); font-weight:600;}
+
+  .grid-2{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:1rem;
+  }
+  @media (max-width:720px){
+    .grid-2{grid-template-columns:1fr;}
+    .trace{grid-template-columns:1fr;}
+    .rail{
+      position:static;
+      flex-direction:row;
+      flex-wrap:wrap;
+      border-bottom:1px solid var(--border);
+      padding-bottom:1rem;
+      margin-bottom:.5rem;
+    }
+  }
+
+  .panel-label{
+    font-family:var(--font-display);
+    font-size:.68rem;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+    margin:0 0 .4rem;
+  }
+  pre{
+    margin:0;
+    background:var(--code-bg);
+    color:var(--code-text);
+    border-radius:8px;
+    padding:.9rem 1rem;
+    font-family:var(--font-display);
+    font-size:.8rem;
+    line-height:1.6;
+    overflow-x:auto;
+    tab-size:2;
+  }
+  pre .c{color:var(--code-dim); font-style:italic;}
+  pre .k{color:var(--code-key);}
+  pre .s{color:var(--code-str);}
+
+  .msg{
+    font-family:var(--font-body);
+    background:var(--surface-2);
+    border-left:3px solid var(--accent);
+    border-radius:0 8px 8px 0;
+    padding:.7rem .9rem;
+    font-size:.95rem;
+  }
+  .msg .who{
+    display:block;
+    font-family:var(--font-display);
+    font-size:.68rem;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    color:var(--accent);
+    margin-bottom:.25rem;
+  }
+
+  /* ---------- Sequence diagram section ---------- */
+  .props{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(220px,1fr));
+    gap:1rem;
+  }
+  .prop-card{
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:1.2rem;
+  }
+  .prop-card h3{
+    font-family:var(--font-display);
+    font-size:.95rem;
+    margin:0 0 .5rem;
+  }
+  .prop-card p{
+    margin:0;
+    color:var(--text-dim);
+    font-size:.9rem;
+  }
+  .prop-card code{font-size:.8em;}
+
+  footer{
+    padding:2.5rem 0 4rem;
+    color:var(--text-dim);
+    font-size:.85rem;
+  }
+  footer a{color:var(--text-dim); text-decoration-color:var(--border);}
+</style>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Switchboard — Architecture Walkthrough</p>
+    <h1>Supervisor-Delegation, Traced</h1>
+    <p class="lede">
+      Every request in Switchboard passes through one routing chokepoint —
+      <code>core/supervisor.py</code> — even when a specialist mid-task decides
+      another agent should take over. Below: the layered architecture, then a
+      real two-turn conversation followed hop by hop through the actual code,
+      state, and audit trail it produces.
+    </p>
+  </div>
+</header>
+
+<section id="architecture">
+  <div class="wrap">
+    <p class="section-kicker">01 — The shape</p>
+    <h2>Three layers, one enforced boundary</h2>
+    <p class="section-intro">
+      Domain agents never call each other, and never touch governance code.
+      They implement a Protocol; the core scores and routes; governance wraps
+      every hop transparently. A CI test AST-parses both packages and fails
+      the build if a domain name ever leaks into <code>core/</code> or
+      <code>governance/</code>.
+    </p>
+    <div class="diagram-card">
+      <figure>
+        <svg viewBox="0 0 900 430" role="img" aria-label="Three stacked layers: domain agents at top implementing a Protocol, connected downward to the orchestration core (supervisor and registry), which is wrapped on all sides by the governance layer containing audit, guardrails, and HITL.">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+            </marker>
+          </defs>
+
+          <!-- Governance outer frame -->
+          <rect x="20" y="20" width="860" height="390" rx="12" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="5 5"/>
+          <text x="40" y="45" font-size="12" letter-spacing="1.5" fill="currentColor" opacity="0.65">GOVERNANCE LAYER — wraps every node call</text>
+
+          <!-- Domain layer -->
+          <rect x="60" y="65" width="780" height="90" rx="8" fill="var(--surface-2)" stroke="currentColor" stroke-opacity="0.5"/>
+          <text x="80" y="90" font-size="13" font-weight="700">DOMAIN LAYER</text>
+          <text x="80" y="112" font-size="11" opacity="0.7">agents/{domain}/ — swappable per vertical</text>
+          <text x="80" y="132" font-size="11" opacity="0.7">implements SpecialistAgent Protocol · registers itself on import</text>
+
+          <!-- arrow domain -> core -->
+          <line x1="450" y1="155" x2="450" y2="200" stroke="currentColor" marker-end="url(#arrow)"/>
+          <text x="465" y="182" font-size="10.5" opacity="0.75">implements Protocol only</text>
+
+          <!-- Orchestration core -->
+          <rect x="60" y="205" width="780" height="110" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
+          <text x="80" y="230" font-size="13" font-weight="700" fill="var(--accent)">ORCHESTRATION CORE</text>
+          <text x="80" y="252" font-size="11" opacity="0.7">supervisor_node() scores can_handle() → routes to highest agent</text>
+          <text x="80" y="272" font-size="11" opacity="0.7">request_handoff() lets an agent ask for a re-route —</text>
+          <text x="80" y="290" font-size="11" opacity="0.7">supervisor still performs the hop itself (single gate, never changes)</text>
+
+          <!-- arrow core -> governance -->
+          <line x1="450" y1="315" x2="450" y2="358" stroke="currentColor" marker-end="url(#arrow)"/>
+          <text x="465" y="342" font-size="10.5" opacity="0.75">wraps every node call</text>
+
+          <!-- Governance contents -->
+          <rect x="60" y="363" width="780" height="1" fill="none"/>
+          <g font-size="11">
+            <rect x="60" y="363" width="240" height="34" rx="6" fill="var(--good-soft)"/>
+            <text x="80" y="384" fill="var(--good)" font-weight="600">audit · @audited</text>
+            <rect x="330" y="363" width="240" height="34" rx="6" fill="var(--accent-soft)"/>
+            <text x="350" y="384" fill="var(--accent)" font-weight="600">guardrails · @guarded</text>
+            <rect x="600" y="363" width="240" height="34" rx="6" fill="var(--danger-soft)"/>
+            <text x="620" y="384" fill="var(--danger)" font-weight="600">HITL · interrupt()</text>
+          </g>
+        </svg>
+        <figcaption>
+          The domain layer only ever implements the Protocol; the core only ever scores and routes;
+          governance wraps both without either layer importing it. This is what <code>tests/test_architecture_boundary.py</code> enforces on every PR.
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="trace">
+  <div class="wrap">
+    <p class="section-kicker">02 — The walkthrough</p>
+    <h2>One conversation, eight hops of the audit trail</h2>
+    <p class="section-intro">
+      Scenario: an engineer reports a broken nightly build, then asks for a rollback.
+      Nothing here is staged for the demo — every code excerpt below is verbatim from
+      <code>core/supervisor.py</code>, <code>agents/devtools/agent.py</code>, and
+      <code>governance/hitl.py</code>, and every JSON panel is the real shape of
+      <code>AgentState</code>.
+    </p>
+
+    <div class="trace">
+      <nav class="rail" aria-label="Walkthrough steps">
+        <a class="rail-item" href="#step-1"><span class="n">1</span>Message arrives</a>
+        <a class="rail-item" href="#step-2"><span class="n">2</span>Highest scorer wins</a>
+        <a class="rail-item" href="#step-3"><span class="n">3</span>Mid-task delegation</a>
+        <a class="rail-item" href="#step-4"><span class="n">4</span>Supervisor performs the hop</a>
+        <a class="rail-item" href="#step-5"><span class="n">5</span>High-risk request lands</a>
+        <a class="rail-item" href="#step-6"><span class="n">6</span>Gate interrupts the graph</a>
+        <a class="rail-item" href="#step-7"><span class="n">7</span>Human approves, resume</a>
+        <a class="rail-item" href="#step-8"><span class="n">8</span>What the trail now holds</a>
+      </nav>
+
+      <div class="steps">
+
+        <article class="step" id="step-1">
+          <div class="step-head">
+            <span class="step-num">1</span>
+            <h3 class="step-title">Message arrives — supervisor scores every registered agent</h3>
+            <span class="badge turn">Turn 1</span>
+          </div>
+          <p>The user's message is the only input. <code>select_agent()</code> calls <code>can_handle()</code> on every agent the registry knows about and sorts by confidence — nobody is hand-wired to a keyword table upstream.</p>
+          <div class="msg"><span class="who">User</span>"The nightly build looks broken, can you check why?"</div>
+          <div class="grid-2" style="margin-top:1rem;">
+            <div>
+              <p class="panel-label">core/supervisor.py</p>
+              <pre>scored = [(agent, agent.can_handle(state))
+          <span class="c">for agent in candidates]</span>
+scored.sort(key=<span class="k">lambda</span> pair: pair[1], reverse=<span class="k">True</span>)
+best_agent, best_score = scored[0]</pre>
+            </div>
+            <div>
+              <p class="panel-label">can_handle() scores this turn</p>
+              <pre>triage_agent   <span class="s">0.85</span>  <span class="c">// "broken"</span>
+ci_agent       <span class="s">0.80</span>  <span class="c">// "build"</span>
+deploy_agent   <span class="s">0.00</span>
+code_agent     <span class="s">0.00</span></pre>
+            </div>
+          </div>
+        </article>
+
+        <article class="step" id="step-2">
+          <div class="step-head">
+            <span class="step-num">2</span>
+            <h3 class="step-title">Highest scorer wins — triage_agent takes the message</h3>
+            <span class="badge risk-low">risk: low</span>
+          </div>
+          <p><strong>triage_agent</strong> edges out <strong>ci_agent</strong> (0.85 vs 0.80) purely on <code>can_handle()</code> confidence. Low risk means no HITL gate — the graph goes straight from <code>supervisor</code> to the agent node.</p>
+          <p class="panel-label">routing_history[0]</p>
+          <pre>{
+  <span class="k">"from_agent"</span>: <span class="s">"supervisor"</span>,
+  <span class="k">"to_agent"</span>: <span class="s">"triage_agent"</span>,
+  <span class="k">"confidence"</span>: <span class="s">0.85</span>,
+  <span class="k">"reason"</span>: <span class="s">"highest can_handle() score among 4 candidates"</span>,
+  <span class="k">"timestamp"</span>: <span class="s">"2026-08-25T09:14:02Z"</span>
+}</pre>
+        </article>
+
+        <article class="step" id="step-3">
+          <div class="step-head">
+            <span class="step-num">3</span>
+            <h3 class="step-title">Mid-task delegation — triage_agent asks for a re-route</h3>
+          </div>
+          <p>Inside <code>execute()</code>, triage_agent notices the word <strong>"build"</strong> and decides this really belongs to CI — but it doesn't call <code>ci_agent</code> directly. It signals intent through shared state and hands control back to the supervisor.</p>
+          <p class="panel-label">agents/devtools/agent.py — TriageAgent.execute()</p>
+          <pre>summary = <span class="s">f"Triaged: severity={severity}, duplicates_found={len(dupes)}."</span>
+new_state = _append_assistant_message(state, summary)
+<span class="k">if</span> <span class="s">"build"</span> <span class="k">in</span> text.lower() <span class="k">or</span> <span class="s">"ci"</span> <span class="k">in</span> text.lower():
+    <span class="c"># delegate via the supervisor, never call ci_agent directly</span>
+    <span class="k">return</span> request_handoff(new_state, target_agent_name=<span class="s">"ci_agent"</span>)</pre>
+        </article>
+
+        <article class="step" id="step-4">
+          <div class="step-head">
+            <span class="step-num">4</span>
+            <h3 class="step-title">Supervisor performs the hop — ci_agent responds</h3>
+            <span class="badge risk-low">risk: low</span>
+          </div>
+          <p>Back in <code>supervisor_node()</code>, the handoff request is honored <em>as routing input</em> — but the supervisor still executes the transition itself. That's the whole trick: agents get swarm-like flexibility to redirect a task, without ever holding the routing decision.</p>
+          <div class="grid-2">
+            <div>
+              <p class="panel-label">core/supervisor.py</p>
+              <pre>requested_handoff = domain_context.pop(<span class="s">"needs_handoff"</span>, <span class="k">None</span>)
+<span class="k">if</span> requested_handoff:
+    target = AgentRegistry.get(requested_handoff)
+    <span class="c"># supervisor performs the hop, not triage_agent</span>
+    <span class="k">return</span> {**state, <span class="s">"current_agent"</span>: target.name, ...}</pre>
+            </div>
+            <div>
+              <p class="panel-label">routing_history[1]</p>
+              <pre>{
+  <span class="k">"from_agent"</span>: <span class="s">"triage_agent"</span>,
+  <span class="k">"to_agent"</span>: <span class="s">"ci_agent"</span>,
+  <span class="k">"confidence"</span>: <span class="s">1.0</span>,
+  <span class="k">"reason"</span>: <span class="s">"delegated handoff requested</span>
+             <span class="s">by triage_agent"</span>
+}</pre>
+            </div>
+          </div>
+          <div class="msg" style="margin-top:1rem;"><span class="who">ci_agent</span>"Build nightly-2841 failed at test stage: 3 unit tests timing out in <code>payments/</code>."</div>
+        </article>
+
+        <article class="step" id="step-5">
+          <div class="step-head">
+            <span class="step-num">5</span>
+            <h3 class="step-title">Second turn — deploy_agent claims it, and risk jumps</h3>
+            <span class="badge turn">Turn 2</span>
+            <span class="badge risk-high">risk: high</span>
+          </div>
+          <p>The user follows up. This time <code>select_agent()</code> hands it to <strong>deploy_agent</strong> — but <code>deploy_agent.always_gate = True</code> is a structural class attribute, not a runtime check. <code>graph_builder.py</code> already inspected it when the graph was built.</p>
+          <div class="msg"><span class="who">User</span>"Roll it back, then."</div>
+          <p class="panel-label">agents/devtools/agent.py</p>
+          <pre>class DeployAgent:
+    name = <span class="s">"deploy_agent"</span>
+    always_gate = <span class="k">True</span>  <span class="c"># graph_builder wires an HITL gate in front of this node</span></pre>
+        </article>
+
+        <article class="step" id="step-6">
+          <div class="step-head">
+            <span class="step-num">6</span>
+            <h3 class="step-title">The gate interrupts the graph — not a polling flag</h3>
+          </div>
+          <p>Before <code>deploy_agent</code> runs, <code>deploy_agent__hitl_gate</code> calls LangGraph's native <code>interrupt()</code>. Execution halts and the checkpointer durably persists state — the process could restart and the approval could arrive days later without losing anything.</p>
+          <p class="panel-label">governance/hitl.py</p>
+          <pre>existing = state.get(<span class="s">"pending_approval"</span>)
+<span class="k">if</span> existing <span class="k">is</span> <span class="k">not</span> <span class="k">None</span> <span class="k">and</span> existing.get(<span class="s">"resolved"</span>):
+    <span class="c"># resumed after a decision — fall through</span>
+    ...
+<span class="c"># first pass: populate the request, then interrupt() pauses here</span></pre>
+          <p class="panel-label" style="margin-top:1rem;">pending_approval</p>
+          <pre>{
+  <span class="k">"requested_by"</span>: <span class="s">"deploy_agent"</span>,
+  <span class="k">"action_summary"</span>: <span class="s">"rollback nightly-2841"</span>,
+  <span class="k">"risk_level"</span>: <span class="s">"high"</span>,
+  <span class="k">"resolved"</span>: <span class="s">false</span>
+}</pre>
+        </article>
+
+        <article class="step" id="step-7">
+          <div class="step-head">
+            <span class="step-num">7</span>
+            <h3 class="step-title">A human approves — the graph resumes exactly here</h3>
+          </div>
+          <p>A reviewer hits Approve in the console (<code>HitlApprovalCard.tsx</code>), which calls <code>POST /approvals/resolve</code>. LangGraph resumes with a <code>Command(resume=...)</code>, and <em>only then</em> does <code>DeployAgent.execute()</code> run — it stages a proposal, it never mutates infrastructure directly.</p>
+          <p class="panel-label">agents/devtools/agent.py — DeployAgent.execute()</p>
+          <pre><span class="c"># by the time execute() runs, pending_approval is already resolved+approved</span>
+proposal = ProposeDeployTool().run(repo=ctx.repo, action=<span class="s">"rollback"</span>)
+summary = <span class="s">f"Deploy action approved and staged: {proposal['proposal']}"</span></pre>
+        </article>
+
+        <article class="step" id="step-8">
+          <div class="step-head">
+            <span class="step-num">8</span>
+            <h3 class="step-title">What the trail now holds</h3>
+          </div>
+          <p>Two user turns produced four routing decisions and matching audit events — nothing about this conversation ever bypassed <code>supervisor_node()</code>, and the one HIGH-risk step never ran without a resolved approval on state.</p>
+          <div class="grid-2">
+            <div>
+              <p class="panel-label">routing_history (all 4 hops)</p>
+              <pre>supervisor → triage_agent   <span class="s">0.85</span>
+supervisor → ci_agent       <span class="s">1.00</span>  <span class="c">handoff</span>
+supervisor → deploy_agent   <span class="s">0.90</span>
+deploy_agent__hitl_gate → deploy_agent  <span class="s">resumed</span></pre>
+            </div>
+            <div>
+              <p class="panel-label">audit log (governance/audit.py)</p>
+              <pre>execute_start   triage_agent
+execute_success triage_agent   12ms
+execute_start   ci_agent
+execute_success ci_agent        41ms
+execute_start   deploy_agent
+execute_success deploy_agent    8ms</pre>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="sequence">
+  <div class="wrap">
+    <p class="section-kicker">03 — At a glance</p>
+    <h2>The same trace as a sequence</h2>
+    <p class="section-intro">Every arrow below either originates from or returns to the supervisor lane — no lane ever points directly at another specialist lane.</p>
+    <div class="diagram-card">
+      <figure>
+        <svg viewBox="0 0 900 380" role="img" aria-label="Sequence diagram with four lanes: User, Supervisor, Triage/CI agents, and Deploy agent. All arrows pass through the Supervisor lane; the Deploy agent lane shows an interrupt pausing until a human approval resumes it.">
+          <!-- lanes -->
+          <g font-size="11.5" font-weight="600">
+            <text x="60"  y="30">User</text>
+            <text x="290" y="30">Supervisor</text>
+            <text x="520" y="30">Triage → CI</text>
+            <text x="740" y="30">Deploy</text>
+          </g>
+          <g stroke="currentColor" stroke-opacity="0.3">
+            <line x1="75"  y1="42" x2="75"  y2="360"/>
+            <line x1="320" y1="42" x2="320" y2="360"/>
+            <line x1="555" y1="42" x2="555" y2="360"/>
+            <line x1="775" y1="42" x2="775" y2="360"/>
+          </g>
+          <defs>
+            <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+            </marker>
+          </defs>
+
+          <!-- turn 1 -->
+          <line x1="75" y1="65" x2="320" y2="65" stroke="currentColor" marker-end="url(#arrow2)"/>
+          <text x="90" y="58" font-size="10.5">"build looks broken"</text>
+
+          <line x1="320" y1="90" x2="555" y2="90" stroke="currentColor" marker-end="url(#arrow2)"/>
+          <text x="330" y="83" font-size="10.5">route → triage (0.85)</text>
+
+          <line x1="555" y1="115" x2="320" y2="115" stroke="var(--accent)" marker-end="url(#arrow2)"/>
+          <text x="330" y="108" font-size="10.5" fill="var(--accent)">needs_handoff: ci_agent</text>
+
+          <line x1="320" y1="140" x2="555" y2="140" stroke="currentColor" marker-end="url(#arrow2)"/>
+          <text x="330" y="133" font-size="10.5">route → ci_agent (1.0, delegated)</text>
+
+          <line x1="555" y1="165" x2="75" y2="165" stroke="currentColor" marker-end="url(#arrow2)"/>
+          <text x="90" y="158" font-size="10.5">"failed at test stage…"</text>
+
+          <line x1="60" y1="180" x2="790" y2="180" stroke="currentColor" stroke-dasharray="2 5" stroke-opacity="0.4"/>
+          <text x="330" y="197" font-size="10" opacity="0.6" letter-spacing="1">— TURN 2 —</text>
+
+          <!-- turn 2 -->
+          <line x1="75" y1="215" x2="320" y2="215" stroke="currentColor" marker-end="url(#arrow2)"/>
+          <text x="90" y="208" font-size="10.5">"roll it back"</text>
+
+          <line x1="320" y1="240" x2="775" y2="240" stroke="currentColor" marker-end="url(#arrow2)"/>
+          <text x="500" y="233" font-size="10.5">route → deploy_agent (0.90, HIGH)</text>
+
+          <rect x="740" y="252" width="70" height="60" rx="6" fill="var(--danger-soft)" stroke="var(--danger)"/>
+          <text x="775" y="275" font-size="10" fill="var(--danger)" text-anchor="middle">interrupt()</text>
+          <text x="775" y="290" font-size="10" fill="var(--danger)" text-anchor="middle">paused,</text>
+          <text x="775" y="303" font-size="10" fill="var(--danger)" text-anchor="middle">checkpointed</text>
+
+          <line x1="75" y1="335" x2="775" y2="335" stroke="var(--good)" marker-end="url(#arrow2)"/>
+          <text x="90" y="328" font-size="10.5" fill="var(--good)">human approves → Command(resume)</text>
+
+          <line x1="775" y1="352" x2="75" y2="352" stroke="currentColor" marker-end="url(#arrow2)"/>
+          <text x="90" y="349" font-size="10" opacity="0.75"></text>
+        </svg>
+        <figcaption>
+          Turn 1 shows a mid-task delegation resolved in one supervisor hop; turn 2 shows a HIGH-risk
+          request pausing at a structurally-wired gate until a human resumes it.
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="properties">
+  <div class="wrap">
+    <p class="section-kicker">04 — Why the trace matters</p>
+    <h2>Four properties this one conversation proves</h2>
+    <div class="props">
+      <div class="prop-card">
+        <h3>Single chokepoint</h3>
+        <p>Steps 2 and 5 both resolve through <code>select_agent()</code> — no agent was ever hard-wired as "next" by another agent.</p>
+      </div>
+      <div class="prop-card">
+        <h3>Delegation without coupling</h3>
+        <p>Step 3 shows triage_agent redirecting the task by writing a signal into state, not by importing <code>ci_agent</code>.</p>
+      </div>
+      <div class="prop-card">
+        <h3>Structural HITL</h3>
+        <p>Step 6's gate exists because <code>always_gate = True</code> is a class attribute the graph builder reads once, not a branch inside <code>execute()</code>.</p>
+      </div>
+      <div class="prop-card">
+        <h3>Governance for free</h3>
+        <p>Step 8's audit events came from <code>@audited</code> wrapping every agent's <code>execute()</code> — domain code never called a logger.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    Traced from <code>core/supervisor.py</code>, <code>agents/devtools/agent.py</code>, <code>governance/hitl.py</code>, and <code>tests/test_supervisor_routing.py</code> in the Switchboard repository.
+  </div>
+</footer>
+
+<script>
+  (function(){
+    var items = Array.prototype.slice.call(document.querySelectorAll('.rail-item'));
+    var steps = items.map(function(i){ return document.querySelector(i.getAttribute('href')); }).filter(Boolean);
+    if (!('IntersectionObserver' in window) || !steps.length) return;
+    var current = null;
+    function setActive(id){
+      if (id === current) return;
+      current = id;
+      items.forEach(function(i){
+        i.classList.toggle('active', i.getAttribute('href') === '#' + id);
+      });
+    }
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting) setActive(e.target.id);
+      });
+    }, { rootMargin: '-20% 0px -65% 0px', threshold: 0.01 });
+    steps.forEach(function(s){ io.observe(s); });
+  })();
+</script>
+
+</body></html>
