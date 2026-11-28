@@ -91,6 +91,10 @@ switchboard/
 ├── docs/
 │   └── demo/                 # Scene-by-scene scripts for recording the console
 │
+├── site/
+│   └── index.html            # Architecture walkthrough page (deployed to Cloudflare)
+├── wrangler.jsonc            # Cloudflare config: serves site/ as a static Worker
+│
 └── tests/
     ├── test_architecture_boundary.py   # THE boundary enforcement test — AST-based
     ├── test_supervisor_routing.py       # Supervisor unit tests (domain-agnostic)
@@ -104,6 +108,11 @@ switchboard/
 ---
 
 ## Architecture deep-dive
+
+> **See it traced:** [the architecture walkthrough](https://claude.ai/code/artifact/6c77868f-b6ea-44a4-8ae7-812201540706)
+> follows one real two-turn conversation hop by hop: scoring, a mid-task `request_handoff()`,
+> the HITL gate pausing and resuming, and the `routing_history` and audit events it leaves
+> behind. The page source is [`site/index.html`](site/index.html).
 
 ### Orchestration pattern: supervisor-with-delegation
 
@@ -473,6 +482,18 @@ The console proxies `/api/*` to `http://localhost:8000` via `next.config.ts` rew
 ```bash
 docker compose up --build
 ```
+
+### Walkthrough page (Cloudflare)
+
+`site/index.html` is a single static page with no build step. `wrangler.jsonc` tells
+Cloudflare to serve that folder as a static-assets Worker:
+
+```bash
+npx wrangler deploy            # or connect the repo in Cloudflare and keep the default deploy command
+```
+
+Only the walkthrough page deploys this way. The FastAPI backend and the Next.js console need a
+long-running Python server, so they deploy with the Dockerfile instead.
 
 ---
 
