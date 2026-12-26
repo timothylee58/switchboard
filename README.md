@@ -109,7 +109,7 @@ switchboard/
 
 ## Architecture deep-dive
 
-> **See it traced:** [the architecture walkthrough](https://claude.ai/code/artifact/6c77868f-b6ea-44a4-8ae7-812201540706)
+> **See it traced:** [the architecture walkthrough](https://switchboard.timothylee-lyy.workers.dev/)
 > follows one real two-turn conversation hop by hop: scoring, a mid-task `request_handoff()`,
 > the HITL gate pausing and resuming, and the `routing_history` and audit events it leaves
 > behind. The page source is [`site/index.html`](site/index.html).
